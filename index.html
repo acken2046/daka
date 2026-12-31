@@ -5,58 +5,103 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>打卡</title>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<meta name="theme-color" content="#0f2a44">
 <style>
-body{font-family:system-ui,sans-serif;margin:0;padding:16px;background:#f4f5f7;color:#222}
-section{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px}
-h2{font-size:16px;margin:0 0 10px}
-button{font-size:16px;border:0;border-radius:8px;padding:10px 14px;background:#2563eb;color:#fff}
-button:disabled{opacity:.4}
-.big{width:48%;padding:22px 0;font-size:20px}
-.out{background:#ea580c;float:right}
-.no{background:#888}
-input,select{width:100%;box-sizing:border-box;font-size:16px;padding:8px;margin:4px 0 10px}
-.gray{background:#e5e7eb;color:#222;width:100%;margin-bottom:12px}
-.bad{color:#c2410c}
-summary{padding:8px 0;border-top:1px solid #eee;font-size:14px}
-details .item{padding-left:12px}
-.item{border-top:1px solid #eee;padding:8px 0;font-size:14px}
-#msg{min-height:1.4em;text-align:center}
+:root{--navy:#0f2a44;--blue:#1d5fa8;--amber:#b45309;--bg:#eef1f5;--card:#fff;--line:#e5e9ef;--muted:#6b7789}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;margin:0;background:var(--bg);color:#1c2533;font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent}
+header{background:linear-gradient(135deg,var(--navy),#1c4a73);color:#fff;padding:20px 20px 56px;text-align:center}
+.brand{font-size:13px;letter-spacing:.14em;opacity:.8}
+#clock{font-size:46px;font-weight:700;letter-spacing:.03em;margin-top:6px;line-height:1.15}
+#date{font-size:14px;opacity:.85}
+main{max-width:560px;margin:-40px auto 0;padding:0 14px 32px}
+section{background:var(--card);border-radius:16px;padding:18px;margin-bottom:14px;box-shadow:0 2px 10px rgba(15,42,68,.07)}
+h2{font-size:15px;margin:0 0 12px;color:var(--navy);border-left:4px solid var(--blue);padding-left:8px}
+#hello{font-size:19px;font-weight:700;margin-bottom:14px}
+button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:12px 16px;background:var(--blue);color:#fff;cursor:pointer}
+button:active{transform:scale(.98)}
+button:disabled{opacity:.45}
+.punch{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.big{padding:24px 0;font-size:20px;box-shadow:0 6px 14px rgba(29,95,168,.28)}
+.out{background:var(--amber);box-shadow:0 6px 14px rgba(180,83,9,.25)}
+.wide{width:100%}
+.ghost{background:var(--card);color:var(--navy);border:1px solid var(--line);width:100%;margin-bottom:14px}
+.no{background:#fff;color:#b42318;border:1px solid #f1c4bf}
+label{display:block;font-size:13px;color:var(--muted);margin-bottom:12px}
+input,select{display:block;width:100%;font:inherit;font-size:16px;color:#1c2533;padding:11px 12px;margin-top:5px;border:1px solid var(--line);border-radius:10px;background:#f9fafc}
+.item{border-top:1px solid var(--line);padding:11px 0;font-size:14px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.sub{font-size:12.5px;color:var(--muted);margin-top:3px}
+.pill{font-size:12px;font-weight:600;padding:3px 10px;border-radius:99px;white-space:nowrap;background:#eef1f5;color:#475467}
+.ok{background:#e3f4e8;color:#17663a}
+.bad{background:#fdecea;color:#b42318}
+.wait{background:#fff4dc;color:#92540b}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:8px}
+.tile{background:#f5f7fa;border-radius:12px;padding:10px 4px;text-align:center;font-size:12px;color:var(--muted)}
+.tile b{display:block;font-size:24px;color:var(--navy)}
+summary{padding:12px 0;border-top:1px solid var(--line);cursor:pointer;list-style:none}
+details>.item{padding-left:12px}
+#msg{position:fixed;left:16px;right:16px;bottom:18px;max-width:528px;margin:auto;background:var(--navy);color:#fff;padding:12px 16px;border-radius:12px;text-align:center;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:9}
+#msg:empty{display:none}
 </style>
 </head>
 <body>
-<div id="msg">載入中…</div>
+<header>
+  <div class="brand">造齊工程顧問有限公司</div>
+  <div id="clock">--:--</div>
+  <div id="date"></div>
+</header>
+<main>
 <div id="app" hidden>
   <section>
-    <h2 id="hello"></h2>
-    <button class="big" data-punch="上班">上班打卡</button>
-    <button class="big out" data-punch="下班">下班打卡</button>
-    <div id="today"></div>
+    <div id="hello"></div>
+    <div class="punch">
+      <button class="big" data-punch="上班">上班打卡</button>
+      <button class="big out" data-punch="下班">下班打卡</button>
+    </div>
   </section>
-  <button id="toAdmin" class="gray" hidden>主管管理頁</button>
+  <section><h2>今日紀錄</h2><div id="today"></div></section>
+  <button id="toAdmin" class="ghost" hidden>主管管理頁</button>
   <section id="review" hidden><h2>待審假單</h2><div id="pending"></div></section>
   <section>
-    <h2>請假</h2>
-    假別<select id="type"></select>
-    開始<input type="datetime-local" id="start">
-    結束<input type="datetime-local" id="end">
-    事由<input id="reason" maxlength="200">
-    <button id="send">送出假單</button>
-    <div id="mine"></div>
+    <h2>請假申請</h2>
+    <label>假別<select id="type"></select></label>
+    <label>開始<input type="datetime-local" id="start"></label>
+    <label>結束<input type="datetime-local" id="end"></label>
+    <label>事由<input id="reason" maxlength="200"></label>
+    <button id="send" class="wide">送出假單</button>
   </section>
+  <section><h2>我的假單</h2><div id="mine"></div></section>
 </div>
 <div id="admin" hidden>
-  <button id="back" class="gray">回打卡頁</button>
-  <section><h2 id="todayTitle">今日出勤</h2><div id="board"></div></section>
-  <section><h2>月統計(點姓名看明細)</h2><input type="month" id="month"><div id="stats"></div></section>
+  <button id="back" class="ghost">‹ 回打卡頁</button>
+  <section><h2 id="todayTitle">今日出勤</h2><div id="tiles" class="tiles"></div><div id="board"></div></section>
+  <section><h2>月統計</h2><label>月份(點姓名看每日明細)<input type="month" id="month"></label><div id="stats"></div></section>
   <section><h2>當月假單</h2><div id="allLeaves"></div></section>
 </div>
+</main>
+<div id="msg" role="status">載入中…</div>
 <script>
 // ===== 安裝時只需改這兩行 =====
 const LIFF_ID = '2013504262-gTmRzu1Q';
 const API_URL = 'https://script.google.com/macros/s/AKfycbyUUtOBbCwDd8_m6N-2uUPjCvWWqTJZ7ia4-nnool0g2d9akPxMzChtIsCriMS0ZzAh/exec';
 // ==============================
 const $ = id => document.getElementById(id);
-const say = t => $('msg').textContent = t;
+let timer;
+const say = t => {
+  clearTimeout(timer);
+  $('msg').textContent = t;
+  if (t && t !== '處理中…' && !t.startsWith('⚠️')) timer = setTimeout(() => $('msg').textContent = '', 2500);
+};
+function tick() {
+  const now = new Date(), tz = { timeZone: 'Asia/Taipei' };
+  $('clock').textContent = now.toLocaleTimeString('en-GB', Object.assign({ hour: '2-digit', minute: '2-digit' }, tz));
+  $('date').textContent = now.toLocaleDateString('zh-TW', Object.assign({ year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }, tz));
+}
+tick();
+setInterval(tick, 1000);
 let busy = false;
 
 async function api(body) {
@@ -76,67 +121,85 @@ async function api(body) {
   return data;
 }
 
-function item(parent, text) {
-  const d = document.createElement('div');
-  d.className = 'item';
-  d.textContent = text;
-  parent.appendChild(d);
+function el(parent, tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  parent.appendChild(n);
+  return n;
+}
+/** 一列:左邊標題+說明,右邊狀態標籤 */
+function item(parent, title, sub, tag, tone) {
+  const d = el(parent, 'div', 'item'), row = el(d, 'div', 'row'), left = el(row, 'div');
+  el(left, 'div', '', title);
+  if (sub) el(left, 'div', 'sub', sub);
+  if (tag) el(row, 'span', 'pill ' + (tone || ''), tag);
   return d;
 }
-const leaveText = l => `${l.type} ${l.start}～${l.end} ${l.reason}`;
+const empty = (parent, text) => el(parent, 'div', 'sub', text);
+const toneOf = s => s === '正常' || s === '核准' ? 'ok' : s === '待審' ? 'wait' : 'bad';
+const leaveItem = (parent, l, who) => item(parent, (who ? l.name + '・' : '') + l.type,
+  `${l.start}～${l.end}　${l.reason}${l.by ? '(' + l.by + ')' : ''}`, l.status, toneOf(l.status));
 
 function render(d) {
   $('app').hidden = false;
   $('hello').textContent = d.name + ',你好';
   if (!$('type').options.length) d.leaveTypes.forEach(t => $('type').add(new Option(t)));
   ['today', 'mine', 'pending'].forEach(id => $(id).textContent = '');
-  d.today.forEach(p => item($('today'), `${p.time} ${p.type}｜${p.place}｜${p.status}`));
-  d.mine.forEach(l => item($('mine'), `[${l.status}] ${leaveText(l)}`));
+  if (!d.today.length) empty($('today'), '今天還沒有打卡紀錄');
+  d.today.forEach(p => item($('today'), `${p.time}　${p.type}`, p.place, p.status, toneOf(p.status)));
+  if (!d.mine.length) empty($('mine'), '目前沒有假單');
+  d.mine.forEach(l => leaveItem($('mine'), l));
   $('toAdmin').hidden = !d.isBoss;
   $('review').hidden = !d.pending.length;
   d.pending.forEach(l => {
-    const row = item($('pending'), `${l.name}：${leaveText(l)} `);
+    const row = leaveItem($('pending'), l, true), actions = el(row, 'div', 'actions');
     [['核准', true], ['退回', false]].forEach(([label, approve]) => {
-      const b = document.createElement('button');
-      b.textContent = label;
-      if (!approve) b.className = 'no';
+      const b = el(actions, 'button', approve ? '' : 'no', label);
       b.onclick = () => run(() => api({ action: 'review', id: l.id, approve }), label + '完成');
-      row.append(' ', b);
     });
   });
 }
 
-function todayState(p) {
-  if (p.fullLeave) return ['請假', ''];
-  if (!p.in && !p.out) return p.leave ? ['請假/未到', ''] : p.workday ? ['未打卡', 'bad'] : ['休假日', ''];
+/** 回傳 [時間, 標籤, 顏色] */
+function dayState(p) {
+  const time = p.in || p.out ? `${p.in || '--:--'} ～ ${p.out || '--:--'}` : '';
+  if (p.fullLeave) return [time, '請假', 'wait'];
+  if (!time) return ['', p.leave ? '請假/未到' : p.workday ? '未打卡' : '休假日', p.leave ? 'wait' : p.workday ? 'bad' : ''];
   const tags = [p.late && '遲到', p.early && '早退', p.field && '外勤', p.leave && '有請假'].filter(Boolean);
-  return [`${p.in || '--:--'}～${p.out || '--:--'} ${tags.join('、')}`, p.late || p.early ? 'bad' : ''];
+  return [time, tags.join('、') || '正常', p.late || p.early ? 'bad' : tags.length ? 'wait' : 'ok'];
 }
 
 function renderAdmin(d) {
   $('app').hidden = true;
   $('admin').hidden = false;
   $('month').value = d.month;
-  ['board', 'stats', 'allLeaves'].forEach(id => $(id).textContent = '');
-  const count = d.today.filter(p => p.in).length;
-  $('todayTitle').textContent = `今日出勤(已上班 ${count}/${d.today.length} 人)`;
+  ['tiles', 'board', 'stats', 'allLeaves'].forEach(id => $(id).textContent = '');
+  $('todayTitle').textContent = `今日出勤(共 ${d.today.length} 人)`;
+  [['已上班', d.today.filter(p => p.in).length],
+   ['遲到', d.today.filter(p => p.late).length],
+   ['請假', d.today.filter(p => p.leave).length],
+   ['未打卡', d.today.filter(p => p.workday && !p.in && !p.out && !p.leave).length]].forEach(([label, n]) => {
+    const t = el($('tiles'), 'div', 'tile', label);
+    el(t, 'b', '', n);
+  });
   d.today.forEach(p => {
-    const [text, cls] = todayState(p);
-    item($('board'), `${p.name}｜${text}`).classList.add(cls || 'ok');
+    const [time, tag, tone] = dayState(p);
+    item($('board'), p.name, time, tag, tone);
   });
   d.people.forEach(p => {
     const [days, late, lateM, early, earlyM, miss, absent, work, leave, field] = p.sum;
-    const box = document.createElement('details');
-    const head = document.createElement('summary');
-    head.textContent = `${p.name}｜出勤${days}天 ${work}時｜遲到${late}(${lateM}分) 早退${early}(${earlyM}分) 缺卡${miss} 未打卡${absent} 請假${leave}時 外勤${field}`;
-    box.appendChild(head);
-    p.days.filter(x => x.in || x.out || x.leave || x.workday).forEach(x =>
-      item(box, `${x.day.slice(5)}｜${todayState(x)[0]}`));
-    $('stats').appendChild(box);
+    const box = el($('stats'), 'details'), head = el(box, 'summary'), row = el(head, 'div', 'row');
+    el(row, 'b', '', p.name + ' ›');
+    el(row, 'span', 'pill', `出勤 ${days} 天・${work} 時`);
+    el(head, 'div', 'sub', `遲到 ${late} 次(${lateM}分)　早退 ${early} 次(${earlyM}分)　缺卡 ${miss}　未打卡 ${absent}　請假 ${leave} 時　外勤 ${field}`);
+    p.days.filter(x => x.in || x.out || x.leave || x.workday).forEach(x => {
+      const [time, tag, tone] = dayState(x);
+      item(box, x.day.slice(5).replace('-', '/'), time, tag, tone);
+    });
   });
-  if (!d.leaves.length) item($('allLeaves'), '本月沒有假單');
-  d.leaves.forEach(l => item($('allLeaves'),
-    `[${l.status}] ${l.name} ${l.type} ${l.start}～${l.end} ${l.reason}${l.by ? '(' + l.by + ')' : ''}`));
+  if (!d.leaves.length) empty($('allLeaves'), '本月沒有假單');
+  d.leaves.forEach(l => leaveItem($('allLeaves'), l, true));
 }
 
 async function run(job, done, show = render) {
