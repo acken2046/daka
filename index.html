@@ -15,6 +15,10 @@ button:disabled{opacity:.4}
 .out{background:#ea580c;float:right}
 .no{background:#888}
 input,select{width:100%;box-sizing:border-box;font-size:16px;padding:8px;margin:4px 0 10px}
+.gray{background:#e5e7eb;color:#222;width:100%;margin-bottom:12px}
+.bad{color:#c2410c}
+summary{padding:8px 0;border-top:1px solid #eee;font-size:14px}
+details .item{padding-left:12px}
 .item{border-top:1px solid #eee;padding:8px 0;font-size:14px}
 #msg{min-height:1.4em;text-align:center}
 </style>
@@ -28,6 +32,7 @@ input,select{width:100%;box-sizing:border-box;font-size:16px;padding:8px;margin:
     <button class="big out" data-punch="下班">下班打卡</button>
     <div id="today"></div>
   </section>
+  <button id="toAdmin" class="gray" hidden>主管管理頁</button>
   <section id="review" hidden><h2>待審假單</h2><div id="pending"></div></section>
   <section>
     <h2>請假</h2>
@@ -38,6 +43,12 @@ input,select{width:100%;box-sizing:border-box;font-size:16px;padding:8px;margin:
     <button id="send">送出假單</button>
     <div id="mine"></div>
   </section>
+</div>
+<div id="admin" hidden>
+  <button id="back" class="gray">回打卡頁</button>
+  <section><h2 id="todayTitle">今日出勤</h2><div id="board"></div></section>
+  <section><h2>月統計(點姓名看明細)</h2><input type="month" id="month"><div id="stats"></div></section>
+  <section><h2>當月假單</h2><div id="allLeaves"></div></section>
 </div>
 <script>
 // ===== 安裝時只需改這兩行 =====
@@ -81,6 +92,7 @@ function render(d) {
   ['today', 'mine', 'pending'].forEach(id => $(id).textContent = '');
   d.today.forEach(p => item($('today'), `${p.time} ${p.type}｜${p.place}｜${p.status}`));
   d.mine.forEach(l => item($('mine'), `[${l.status}] ${leaveText(l)}`));
+  $('toAdmin').hidden = !d.isBoss;
   $('review').hidden = !d.pending.length;
   d.pending.forEach(l => {
     const row = item($('pending'), `${l.name}：${leaveText(l)} `);
@@ -94,12 +106,45 @@ function render(d) {
   });
 }
 
-async function run(job, done) {
+function todayState(p) {
+  if (p.fullLeave) return ['請假', ''];
+  if (!p.in && !p.out) return p.leave ? ['請假/未到', ''] : p.workday ? ['未打卡', 'bad'] : ['休假日', ''];
+  const tags = [p.late && '遲到', p.early && '早退', p.field && '外勤', p.leave && '有請假'].filter(Boolean);
+  return [`${p.in || '--:--'}～${p.out || '--:--'} ${tags.join('、')}`, p.late || p.early ? 'bad' : ''];
+}
+
+function renderAdmin(d) {
+  $('app').hidden = true;
+  $('admin').hidden = false;
+  $('month').value = d.month;
+  ['board', 'stats', 'allLeaves'].forEach(id => $(id).textContent = '');
+  const count = d.today.filter(p => p.in).length;
+  $('todayTitle').textContent = `今日出勤(已上班 ${count}/${d.today.length} 人)`;
+  d.today.forEach(p => {
+    const [text, cls] = todayState(p);
+    item($('board'), `${p.name}｜${text}`).classList.add(cls || 'ok');
+  });
+  d.people.forEach(p => {
+    const [days, late, lateM, early, earlyM, miss, absent, work, leave, field] = p.sum;
+    const box = document.createElement('details');
+    const head = document.createElement('summary');
+    head.textContent = `${p.name}｜出勤${days}天 ${work}時｜遲到${late}(${lateM}分) 早退${early}(${earlyM}分) 缺卡${miss} 未打卡${absent} 請假${leave}時 外勤${field}`;
+    box.appendChild(head);
+    p.days.filter(x => x.in || x.out || x.leave || x.workday).forEach(x =>
+      item(box, `${x.day.slice(5)}｜${todayState(x)[0]}`));
+    $('stats').appendChild(box);
+  });
+  if (!d.leaves.length) item($('allLeaves'), '本月沒有假單');
+  d.leaves.forEach(l => item($('allLeaves'),
+    `[${l.status}] ${l.name} ${l.type} ${l.start}～${l.end} ${l.reason}${l.by ? '(' + l.by + ')' : ''}`));
+}
+
+async function run(job, done, show = render) {
   if (busy) return;
   busy = true;
   document.querySelectorAll('button').forEach(b => b.disabled = true);
   say('處理中…');
-  try { render(await job()); say(done || ''); }
+  try { show(await job()); say(done || ''); }
   catch (e) { say('⚠️ ' + e.message); }
   busy = false;
   document.querySelectorAll('button').forEach(b => b.disabled = false);
@@ -113,6 +158,11 @@ document.querySelectorAll('[data-punch]').forEach(b => b.onclick = () => run(asy
   const c = await locate();
   return api({ action: 'punch', type: b.dataset.punch, lat: c.latitude, lng: c.longitude, acc: c.accuracy });
 }, b.dataset.punch + '打卡完成'));
+
+const openAdmin = month => run(() => api({ action: 'admin', month }), '', renderAdmin);
+$('toAdmin').onclick = () => openAdmin();
+$('month').onchange = () => openAdmin($('month').value);
+$('back').onclick = () => { $('admin').hidden = true; $('app').hidden = false; say(''); };
 
 $('send').onclick = () => run(() => api({ action: 'leave', type: $('type').value,
   start: $('start').value, end: $('end').value, reason: $('reason').value }), '假單已送出');
