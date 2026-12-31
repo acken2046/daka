@@ -66,7 +66,8 @@ input,select{display:block;width:100%;min-width:0;min-height:48px;font:inherit;f
 .actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 /* 管理 */
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);margin:0 -4px 14px;padding-bottom:14px;border-bottom:1px solid var(--line)}
-.tile{text-align:center;font-size:13px;color:var(--muted)}
+.tile{min-height:0;padding:6px 0 8px;border:0;border-radius:0;background:none;font-weight:400;text-align:center;font-size:13px;color:var(--muted)}
+.tile[aria-pressed=true]{background:#f0f6dc;box-shadow:inset 0 -3px var(--main);color:var(--ink)}
 .tile+.tile{border-left:1px solid var(--line)}
 .tile b{display:block;font-size:28px;line-height:1.2;color:var(--ink)}
 .tile.alert b{color:var(--bad)}
@@ -77,6 +78,12 @@ input,select{display:block;width:100%;min-width:0;min-height:48px;font:inherit;f
 .group{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:18px -18px 12px;padding:9px 18px;background:#f0f6dc;font-weight:700}
 .group:first-child{margin-top:0}
 .group span:last-child{flex:none;font-size:14px;font-weight:600}
+/* 主管 */
+.bossline{margin:0 2px 14px}
+#bossDate{font-size:18px}
+.soft{flex:none;background:#fff;color:var(--main);border-color:#c0d19c;min-height:44px}
+.notice{display:block;width:100%;margin-bottom:14px;text-align:left;background:var(--wait-bg);color:var(--wait);border-color:#efd9a8}
+#downloadHint{margin:8px 0 14px}
 details{border-top:1px solid var(--line)}
 summary{padding:13px 0;cursor:pointer;list-style:none}
 summary::-webkit-details-marker{display:none}
@@ -138,18 +145,28 @@ nav .wrap{display:flex;padding:0 8px}
   <section id="review"><h2>待審假單</h2><div id="pending"></div></section>
   <section id="noTodo"><h2>待辦</h2><div class="sub">目前沒有需要你處理的假單</div></section>
 </div>
-<div id="adminView" hidden>
+<div id="bossBar" hidden>
+  <div class="row bossline"><div><b id="bossDate"></b><div id="updated" class="sub"></div></div><button id="refresh" class="soft">重新整理</button></div>
   <div id="officeBar" class="seg" role="group" aria-label="辦公室" hidden></div>
+</div>
+<div id="todayView" hidden>
+  <button id="todoHint" class="notice" hidden></button>
   <section><h2 id="todayTitle">今日出勤</h2><div id="tiles" class="tiles"></div><div id="board"></div></section>
-  <section><h2>月統計</h2><label>月份<span class="hint">點姓名可看每日明細</span><input type="month" id="month"></label><div id="stats"></div></section>
-  <section><h2>當月假單</h2><div id="allLeaves"></div></section>
+</div>
+<div id="statsView" hidden>
+  <section><h2 id="statsTitle">月統計</h2><label>月份<input type="month" id="month"></label>
+    <button id="download" class="wide">下載報表（Excel）</button>
+    <div id="downloadHint" class="sub"></div>
+    <div id="stats"></div></section>
+  <section id="monthLeaves"><h2>當月假單</h2><div id="allLeaves"></div></section>
 </div>
 </main>
 <nav id="nav" aria-label="功能" hidden><div class="wrap">
+  <button class="tab" data-view="today"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 11.5l2 2 3.5-4"/></svg>今日</button>
   <button class="tab" data-view="punch"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>打卡</button>
   <button class="tab" data-view="leave"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 2.8V7M16 2.8V7"/></svg>請假</button>
-  <button class="tab" data-view="todo"><svg viewBox="0 0 24 24"><rect x="4.5" y="4" width="15" height="17" rx="2"/><path d="M9 2.8h6v3H9zM8.5 13.5l2.5 2.5 4.5-5"/></svg>待辦<span id="badge" hidden></span></button>
-  <button class="tab" data-view="admin" hidden><svg viewBox="0 0 24 24"><path d="M4 20.5h16M6.5 17v-5M12 17V5M17.5 17V9"/></svg>管理</button>
+  <button class="tab" data-view="todo"><svg viewBox="0 0 24 24"><rect x="4.5" y="4" width="15" height="17" rx="2"/><path d="M9 2.8h6v3H9zM8.5 13.5l2.5 2.5 4.5-5"/></svg><span id="todoName">待辦</span><span id="badge" hidden></span></button>
+  <button class="tab" data-view="stats"><svg viewBox="0 0 24 24"><path d="M4 20.5h16M6.5 17v-5M12 17V5M17.5 17V9"/></svg><span id="statsName">統計</span></button>
 </div></nav>
 <div id="msg" role="status">載入中…</div>
 <script>
@@ -221,14 +238,37 @@ function decide(parent, l, action, yes, no) {
 
 /** 切換下方分頁 */
 function go(view) {
-  ['punch', 'leave', 'todo', 'admin'].forEach(v => $(v + 'View').hidden = v !== view);
+  ['today', 'punch', 'leave', 'todo', 'stats'].forEach(v => $(v + 'View').hidden = v !== view);
+  $('bossBar').hidden = !boss || (view !== 'today' && view !== 'stats');
   document.querySelectorAll('.tab').forEach(t => t.dataset.view === view ?
     t.setAttribute('aria-current', 'page') : t.removeAttribute('aria-current'));
   scrollTo(0, 0);
 }
 
 function render(d) {
-  if ($('nav').hidden) { $('nav').hidden = false; go('punch'); }
+  if ($('nav').hidden) {  // 第一次載入:依身分決定有哪些分頁
+    const tab = v => document.querySelector(`[data-view=${v}]`);
+    (d.isBoss ? ['punch'] : d.canReport ? ['today'] : ['today', 'stats']).forEach(v => tab(v).hidden = true);
+    if (d.isBoss) {
+      $('todoName').textContent = '審核';
+      tab('leave').parentNode.appendChild(tab('leave'));  // 主管的請假放最後
+    }
+    boss = d.isBoss;
+    const now = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' }).slice(0, 7);
+    $('month').value = $('month').max = now;
+    $('downloadHint').textContent = (liff.isInClient() ? '會改用手機瀏覽器開啟，請在那裡再按一次下載。' : '') +
+      '內容包含月報和每日明細' + (boss ? '；點下方姓名可直接查看每日明細。' : '。');
+    if (!boss) {  // 會計只有下載功能
+      $('statsName').textContent = '報表';
+      $('statsTitle').textContent = '每月報表';
+      $('monthLeaves').hidden = true;
+    }
+    $('nav').hidden = false;
+    const ask = new URLSearchParams(location.search), wanted = ask.get('month');
+    const jump = ask.get('view') === 'stats' && (boss || d.canReport);
+    go(jump ? 'stats' : boss ? 'today' : 'punch');
+    if (jump && /^\d{4}-\d{2}$/.test(wanted) && wanted <= now) startMonth = wanted;
+  }
   $('hello').textContent = d.name + '，你好';
   if (!$('type').options.length) d.leaveTypes.forEach(t => $('type').add(new Option(t)));
   if (!$('deputy').options.length && d.deputies) {
@@ -249,7 +289,7 @@ function render(d) {
   d.today.forEach(p => item($('today'), `${p.time}　${p.type}`, p.place, p.status, toneOf(p.status)));
   if (!d.mine.length) empty($('mine'), '目前沒有假單');
   d.mine.forEach(l => leaveItem($('mine'), l));
-  document.querySelector('[data-view=admin]').hidden = !d.isBoss;
+
   $('review').hidden = !d.pending.length;
   d.pending.forEach(l => decide($('pending'), l, 'review', '核准', '退回'));
   const asks = d.asks || [];
@@ -258,6 +298,10 @@ function render(d) {
   $('noTodo').hidden = todo > 0;
   $('badge').hidden = !todo;
   $('badge').textContent = todo;
+  $('todoHint').hidden = !todo;
+  $('todoHint').textContent = `有 ${todo} 張假單等你處理 ›`;
+  if (d.admin) loadAdmin(d.admin);
+  else adminAt = 0;  // 假單有變動,下次看出勤時重新載入
   asks.forEach(l => decide($('asks'), l, 'deputy', '同意代理', '不同意'));
 }
 
@@ -270,10 +314,23 @@ function dayState(p) {
   return [time, tags.join('、') || '正常', p.late || p.early ? 'bad' : tags.length ? 'wait' : 'ok'];
 }
 
-let office = null, lastAdmin;  // null 全部、空字串 未分類
+let startMonth = '', boss = false, adminAt = 0, lastAdmin;
+let office = null;  // null 全部、空字串 未分類
+let pick = '';      // 只看某一種狀態
+const groups = {
+  '已上班': p => p.in,
+  '遲到': p => p.late,
+  '請假': p => p.leave,
+  '未打卡': p => p.workday && !p.in && !p.out && !p.leave
+};
+/** 需要注意的人排前面 */
+const rank = p => groups['未打卡'](p) ? 0 : p.late ? 1 : p.leave ? 2 : 3;
+
+function loadAdmin(d) { adminAt = Date.now(); renderAdmin(d); }
 function renderAdmin(d) {
   lastAdmin = d;
-  if ($('adminView').hidden) go('admin');
+  $('bossDate').textContent = new Date().toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei', month: 'long', day: 'numeric', weekday: 'long' });
+  $('updated').textContent = d.at ? d.at + ' 更新' : '';
   $('month').value = d.month;
   ['tiles', 'board', 'stats', 'allLeaves'].forEach(id => $(id).textContent = '');
   // 有人分好辦公室才顯示切換列與分組
@@ -291,28 +348,30 @@ function renderAdmin(d) {
   const mine = p => office === null || (p.office || '') === office;
   d = Object.assign({}, d, { today: d.today.filter(mine), people: d.people.filter(mine), leaves: d.leaves.filter(mine) });
   $('todayTitle').textContent = `今日出勤（共 ${d.today.length} 人）`;
-  [['已上班', d.today.filter(p => p.in).length],
-   ['遲到', d.today.filter(p => p.late).length],
-   ['請假', d.today.filter(p => p.leave).length],
-   ['未打卡', d.today.filter(p => p.workday && !p.in && !p.out && !p.leave).length]].forEach(([label, n]) => {
-    const t = el($('tiles'), 'div', 'tile' + (n && (label === '遲到' || label === '未打卡') ? ' alert' : ''));
+  Object.keys(groups).forEach(label => {
+    const n = d.today.filter(groups[label]).length;
+    const t = el($('tiles'), 'button', 'tile' + (n && (label === '遲到' || label === '未打卡') ? ' alert' : ''));
     el(t, 'b', '', n);
     el(t, 'span', '', label);
+    t.setAttribute('aria-pressed', pick === label);
+    t.onclick = () => { pick = pick === label ? '' : label; renderAdmin(lastAdmin); };
   });
+  const board = list => list.filter(p => !pick || groups[pick](p)).sort((a, b) => rank(a) - rank(b));
   const show = p => {
     const [time, tag, tone] = dayState(p);
     const away = p.office && p.place && p.place !== '範圍外' && p.place !== p.office ? '在' + p.place + '打卡' : '';
     item($('board'), p.name, [time, away].filter(Boolean).join('\n'), tag, tone);
   };
-  if (!grouped) d.today.forEach(show);
+  if (!grouped) board(d.today).forEach(show);
   else names.forEach(n => {
     const list = d.today.filter(p => (p.office || '') === n);
-    if (!list.length) return;
+    if (!board(list).length) return;
     const g = el($('board'), 'div', 'group');
     el(g, 'span', '', n || '未分類');
     el(g, 'span', '', `已上班 ${list.filter(p => p.in).length}／${list.length} 人`);
-    list.forEach(show);
+    board(list).forEach(show);
   });
+  if (!$('board').children.length) empty($('board'), pick ? `目前沒有「${pick}」的人` : '還沒有員工資料');
   d.people.forEach(p => {
     const [days, late, lateM, early, earlyM, miss, absent, work, leave, field] = p.sum;
     const box = el($('stats'), 'details'), head = el(box, 'summary'), row = el(head, 'div', 'row');
@@ -354,17 +413,125 @@ document.querySelectorAll('[data-punch]').forEach(b => b.onclick = () => run(asy
   return api({ action: 'punch', type: b.dataset.punch, lat: c.latitude, lng: c.longitude, acc: c.accuracy });
 }, b.dataset.punch + '打卡完成'));
 
-const openAdmin = month => run(() => api({ action: 'admin', month }), '', renderAdmin);
-document.querySelectorAll('.tab').forEach(t => t.onclick = () => t.dataset.view === 'admin' ? openAdmin() : go(t.dataset.view));
-$('month').onchange = () => openAdmin($('month').value);
+const openAdmin = month => run(() => api({ action: 'admin', month }), '', loadAdmin);
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+  const v = t.dataset.view;
+  go(v);
+  // 先顯示已有的資料;超過 1 分鐘或假單有變動才重新載入
+  if (boss && (v === 'today' || v === 'stats') && Date.now() - adminAt > 60000) openAdmin($('month').value);
+});
+$('refresh').onclick = () => openAdmin($('month').value);
+$('todoHint').onclick = () => go('todo');
+$('month').onchange = () => { if (boss) openAdmin($('month').value); };
 
 
 $('send').onclick = () => run(() => api({ action: 'leave', type: $('type').value,
   start: $('start').value, end: $('end').value, deputy: $('deputy').value, reason: $('reason').value }), '假單已送出');
 
+/* ---------- 產生 Excel 檔(不需外部套件) ---------- */
+function makeXlsx(d) {
+  const esc = s => String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const col = n => (n > 25 ? String.fromCharCode(64 + Math.floor(n / 26)) : '') + String.fromCharCode(65 + n % 26);
+  const rgb = c => 'FF' + c.slice(1).toUpperCase();
+  const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const fmts = [], keys = ['header'];
+  const style = (color, alt, fmt) => {
+    if (fmt !== '@' && !fmts.includes(fmt)) fmts.push(fmt);
+    const k = [color, alt, fmt].join('|');
+    if (!keys.includes(k)) keys.push(k);
+    return keys.indexOf(k) + 1;
+  };
+  const cell = (ref, v, s, fmt) => {
+    if (v === '') return `<c r="${ref}" s="${s}"/>`;
+    if (typeof v === 'number') return `<c r="${ref}" s="${s}"><v>${v}</v></c>`;
+    if (fmt === 'yyyy-mm-dd') return `<c r="${ref}" s="${s}"><v>${Date.parse(v + 'T00:00:00Z') / 86400000 + 25569}</v></c>`;
+    return `<c r="${ref}" s="${s}" t="inlineStr"><is><t>${esc(v)}</t></is></c>`;
+  };
+  const sheets = d.sheets.map(t => {
+    const end = col(t.rows[0].length - 1) + t.rows.length;
+    return XML + `<worksheet xmlns="${NS}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>` +
+      t.widths.map((w, j) => `<col min="${j + 1}" max="${j + 1}" width="${(w / 6.5).toFixed(1)}" customWidth="1"/>`).join('') + '</cols><sheetData>' +
+      t.rows.map((r, i) => `<row r="${i + 1}" ht="${i ? 18 : 36}" customHeight="1">` + r.map((v, j) => i
+        ? cell(col(j) + (i + 1), v, style(t.colors[i - 1][j], t.alt[i - 1], t.formats[j]), t.formats[j])
+        : cell(col(j) + 1, v, 1)).join('') + '</row>').join('') +
+      `</sheetData><autoFilter ref="A1:${end}"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+  });
+  const font = (c, bold) => `<font>${bold ? '<b/>' : ''}<sz val="11"/><color rgb="${c}"/><name val="Microsoft JhengHei"/></font>`;
+  const fill = c => `<fill><patternFill patternType="solid"><fgColor rgb="${c}"/></patternFill></fill>`;
+  const side = n => `<${n} style="thin"><color rgb="FFD9DFCC"/></${n}>`;
+  const xf = (num, f, bg, wrap) => `<xf numFmtId="${num}" fontId="${f}" fillId="${bg}" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"${wrap ? ' wrapText="1"' : ''}/></xf>`;
+  const styles = XML + `<styleSheet xmlns="${NS}"><numFmts count="${fmts.length}">${fmts.map((f, i) => `<numFmt numFmtId="${164 + i}" formatCode="${esc(f)}"/>`).join('')}</numFmts>` +
+    `<fonts count="${d.palette.length + 2}">${font('FF000000')}${font(rgb(d.palette[0]), true)}${d.palette.map(c => font(rgb(c))).join('')}</fonts>` +
+    `<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fill('FFACCE22')}${fill('FFF4F8E6')}</fills>` +
+    `<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border>${['left', 'right', 'top', 'bottom'].map(side).join('')}<diagonal/></border></borders>` +
+    `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${keys.length + 1}"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
+    keys.map((k, i) => {
+      if (!i) return xf(49, 1, 2, true);
+      const [c, alt, f] = k.split('|');
+      return xf(f === '@' ? 49 : 164 + fmts.indexOf(f), Number(c) + 2, alt === '1' ? 3 : 0);
+    }).join('') + '</cellXfs></styleSheet>';
+  const each = f => d.sheets.map((t, i) => f(t, i + 1)).join('');
+  const files = [
+    ['[Content_Types].xml', XML + `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${each((t, n) => `<Override PartName="/xl/worksheets/sheet${n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`)}</Types>`],
+    ['_rels/.rels', XML + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', XML + `<workbook xmlns="${NS}" xmlns:r="${REL}"><sheets>${each((t, n) => `<sheet name="${esc(t.name)}" sheetId="${n}" r:id="rId${n}"/>`)}</sheets><definedNames>${each((t, n) => `<definedName name="_xlnm.Print_Titles" localSheetId="${n - 1}">'${esc(t.name)}'!$1:$1</definedName>`)}</definedNames></workbook>`],
+    ['xl/_rels/workbook.xml.rels', XML + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${each((t, n) => `<Relationship Id="rId${n}" Type="${REL}/worksheet" Target="worksheets/sheet${n}.xml"/>`)}<Relationship Id="rId${d.sheets.length + 1}" Type="${REL}/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml', styles]
+  ].concat(sheets.map((x, i) => [`xl/worksheets/sheet${i + 1}.xml`, x]));
+  return zip(files);
+}
+
+/** 不壓縮的 ZIP 包裝(Excel 檔本身就是 ZIP) */
+function zip(files) {
+  const table = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+  const crc = b => { let c = 0xFFFFFFFF; for (const x of b) c = table[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const pack = list => {  // [位元組數, 值]
+    const v = new DataView(new ArrayBuffer(list.reduce((a, x) => a + x[0], 0)));
+    let p = 0;
+    list.forEach(([n, x]) => { n === 2 ? v.setUint16(p, x, true) : v.setUint32(p, x, true); p += n; });
+    return new Uint8Array(v.buffer);
+  };
+  const enc = new TextEncoder(), body = [], dir = [];
+  let at = 0, dirSize = 0;
+  files.forEach(([name, text]) => {
+    const n = enc.encode(name), data = enc.encode(text);
+    const info = [[2, 20], [2, 0], [2, 0], [2, 0], [2, 33], [4, crc(data)], [4, data.length], [4, data.length], [2, n.length], [2, 0]];
+    const local = pack([[4, 0x04034b50]].concat(info));
+    const central = pack([[4, 0x02014b50], [2, 20]].concat(info, [[2, 0], [2, 0], [2, 0], [4, 0], [4, at]]));
+    body.push(local, n, data);
+    dir.push(central, n);
+    at += local.length + n.length + data.length;
+    dirSize += central.length + n.length;
+  });
+  const end = pack([[4, 0x06054b50], [2, 0], [2, 0], [2, files.length], [2, files.length], [4, dirSize], [4, at], [2, 0]]);
+  return new Blob(body.concat(dir, [end]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+
+function saveReport(d) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(makeXlsx(d));
+  a.download = `造齊打卡月報_${d.month}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
+$('download').onclick = () => {
+  const month = $('month').value;
+  if (!month) return say('⚠️ 請先選擇月份');
+  // LINE 內建瀏覽器不能存檔,改用手機的瀏覽器開啟同一頁
+  if (liff.isInClient()) return liff.openWindow({ url: `${location.origin}${location.pathname}?view=stats&month=${month}`, external: true });
+  run(() => api({ action: 'report', month }), '報表已下載', saveReport);
+};
+
 liff.init({ liffId: LIFF_ID }).then(() => {
   if (!liff.isLoggedIn()) return liff.login({ redirectUri: location.href });
-  run(() => api({ action: 'home' }));
+  run(() => api({ action: 'home' })).then(() => { 
+    if (startMonth) $('month').value = startMonth;
+    if (boss && (!lastAdmin || (startMonth && startMonth !== lastAdmin.month))) openAdmin(startMonth || undefined);
+  });
 }).catch(e => say('⚠️ 啟動失敗:' + e.message));
 </script>
 </body>
