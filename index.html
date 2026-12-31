@@ -6,6 +6,10 @@
 <title>造齊打卡</title>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-title" content="造齊打卡">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
 <style>
 :root{color-scheme:light;--ink:#1e2a17;--main:#47700c;--brand:#acce22;--amber:#a84e0b;--bg:#f4f6ef;--card:#fff;--line:#e1e6d8;--muted:#5c6754;
 --ok:#17663a;--ok-bg:#e2f3e8;--bad:#b3261e;--bad-bg:#fce9e7;--wait:#855008;--wait-bg:#fdf0d5}
@@ -308,7 +312,7 @@ async function run(job, done, show = render) {
 }
 
 const locate = () => new Promise((ok, no) => navigator.geolocation.getCurrentPosition(
-  p => ok(p.coords), () => no(new Error('無法定位,請允許 LINE 使用位置')),
+  p => ok(p.coords), () => no(new Error('無法定位,請允許 LINE 或瀏覽器使用位置')),
   { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }));
 
 document.querySelectorAll('[data-punch]').forEach(b => b.onclick = () => run(async () => {
