@@ -248,11 +248,8 @@ function go(view) {
 function render(d) {
   if ($('nav').hidden) {  // 第一次載入:依身分決定有哪些分頁
     const tab = v => document.querySelector(`[data-view=${v}]`);
-    (d.isBoss ? ['punch'] : d.canReport ? ['today'] : ['today', 'stats']).forEach(v => tab(v).hidden = true);
-    if (d.isBoss) {
-      $('todoName').textContent = '審核';
-      tab('leave').parentNode.appendChild(tab('leave'));  // 主管的請假放最後
-    }
+    (d.isBoss ? ['punch', 'leave'] : d.canReport ? ['today'] : ['today', 'stats']).forEach(v => tab(v).hidden = true);
+    if (d.isBoss) $('todoName').textContent = '審核';
     boss = d.isBoss;
     const now = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' }).slice(0, 7);
     $('month').value = $('month').max = now;
