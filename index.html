@@ -71,6 +71,14 @@ input,select{display:block;width:100%;min-width:0;min-height:48px;font:inherit;f
 .tile+.tile{border-left:1px solid var(--line)}
 .tile b{display:block;font-size:28px;line-height:1.2;color:var(--ink)}
 .tile.alert b{color:var(--bad)}
+/* 特休 */
+.left{display:flex;align-items:baseline;gap:6px;margin:0 0 4px}
+.left b{font-size:44px;line-height:1.1;color:var(--main)}
+.left.low b{color:var(--bad)}
+.bar{display:flex;height:10px;margin:12px 0;border-radius:5px;background:#dcebb0;overflow:hidden}
+.bar i{background:#8f9a80}
+.bar i+i{background:#e0b45c}
+.taken{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 /* 辦公室切換與分組 */
 .seg{display:flex;gap:4px;padding:4px;margin-bottom:14px;background:#e6ebda;border-radius:13px;flex-wrap:wrap}
 .seg button{flex:1 0 auto;min-height:42px;padding:6px 8px;font-size:15px;border:0;border-radius:10px;background:none;color:var(--muted);white-space:nowrap}
@@ -129,6 +137,7 @@ nav .wrap{display:flex;padding:0 8px}
   <section><h2>今日紀錄</h2><div id="today"></div></section>
 </div>
 <div id="leaveView" hidden>
+  <section id="balance" hidden></section>
   <section>
     <h2>請假申請</h2>
     <label>假別<select id="type"></select></label>
@@ -226,7 +235,8 @@ function item(parent, title, sub, tag, tone) {
 const empty = (parent, text) => el(parent, 'div', 'sub', text);
 const toneOf = s => s === '正常' || s === '核准' ? 'ok' : s === '待審' || s === '待代理' ? 'wait' : 'bad';
 const leaveItem = (parent, l, who) => item(parent, (who ? l.name + '・' : '') + l.type,
-  [`${l.start}～${l.end}`, l.reason && '事由：' + l.reason, l.deputy && '代理人：' + l.deputy, l.by && '審核：' + l.by].filter(Boolean).join('\n'), l.status, toneOf(l.status));
+  [`${l.start}～${l.end}`, l.reason && '事由：' + l.reason, l.deputy && '代理人：' + l.deputy, l.by && '審核：' + l.by,
+    l.annual && (l.annual.left < 0 ? `⚠️ 特休超過 ${-l.annual.left} 天` : `特休：核准後剩 ${l.annual.left} 天`)].filter(Boolean).join('\n'), l.status, toneOf(l.status));
 
 /** 一張假單加上同意、不同意兩個按鈕 */
 function decide(parent, l, action, yes, no) {
@@ -246,7 +256,31 @@ function go(view) {
   scrollTo(0, 0);
 }
 
+/** 請假頁上方:特休剩餘天數 */
+function renderBalance(b) {
+  const box = $('balance');
+  box.hidden = !b;
+  box.textContent = '';
+  if (!b) return;
+  const a = b.annual, date = s => s.replace(/-/g, '/');
+  el(box, 'h2', '', '特休剩餘');
+  if (!a) empty(box, '還沒有設定到職日，請找管理者');
+  else if (a.next && !a.total) empty(box, `到職滿 6 個月（${date(a.next)}）起有 3 天特休`);
+  else {
+    const n = el(box, 'div', 'left' + (a.left <= 0 ? ' low' : ''));
+    el(n, 'b', '', a.left);
+    el(n, 'span', '', '天');
+    const bar = el(box, 'div', 'bar');
+    [a.used, a.pending].forEach(v => el(bar, 'i').style.width = (a.total ? Math.min(100, v / a.total * 100) : 0) + '%');
+    empty(box, `本期共 ${a.total} 天，已核准 ${a.used} 天` + (a.pending ? `，審核中 ${a.pending} 天` : '') +
+      `\n使用期限：${date(a.start)}～${date(a.end)}`);
+  }
+  const taken = Object.keys(b.taken).map(t => `${t} ${b.taken[t]} 天`);
+  if (taken.length) el(box, 'div', 'sub taken', '今年已請：' + taken.join('、'));
+}
+
 function render(d) {
+  renderBalance(d.balance);
   if ($('nav').hidden) {  // 第一次載入:依身分決定有哪些分頁
     const tab = v => document.querySelector(`[data-view=${v}]`);
     (d.isBoss ? ['punch', 'leave'] : d.canReport ? ['today'] : ['today', 'stats']).forEach(v => tab(v).hidden = true);
@@ -438,8 +472,17 @@ $('todoHint').onclick = () => go('todo');
 $('month').onchange = () => { if (boss) openAdmin($('month').value); };
 
 
-$('send').onclick = () => run(() => api({ action: 'leave', type: $('type').value,
-  start: $('start').value, end: $('end').value, deputy: $('deputy').value, reason: $('reason').value }), '假單已送出');
+$('send').onclick = () => run(async () => {
+  const form = { action: 'leave', type: $('type').value, start: $('start').value, end: $('end').value,
+    deputy: $('deputy').value, reason: $('reason').value };
+  try { return await api(form); }
+  catch (e) {  // 特休不夠時先問一次
+    if (!e.message.startsWith('CONFIRM:')) throw e;
+    if (!confirm(e.message.slice(8))) throw new Error('假單沒有送出');
+    return api(Object.assign(form, { force: true }));
+  }
+}, '假單已送出');
+
 
 /* ---------- 產生 Excel 檔(不需外部套件) ---------- */
 function makeXlsx(d) {
