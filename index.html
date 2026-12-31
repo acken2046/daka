@@ -53,7 +53,7 @@ label{display:block;font-size:14px;font-weight:600;margin-bottom:14px}
 input,select{display:block;width:100%;min-width:0;min-height:48px;font:inherit;font-weight:400;color:var(--ink);padding:10px 12px;margin-top:6px;border:1px solid #ccd4bf;border-radius:10px;background:#fff}
 /* 清單 */
 .item{border-top:1px solid var(--line);padding:12px 0}
-.item:first-child{border-top:0;padding-top:2px}
+.item:first-child,.group+.item{border-top:0;padding-top:2px}
 .item:last-child{padding-bottom:0}
 .row{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .row>:first-child{min-width:0;overflow-wrap:anywhere}
@@ -70,6 +70,13 @@ input,select{display:block;width:100%;min-width:0;min-height:48px;font:inherit;f
 .tile+.tile{border-left:1px solid var(--line)}
 .tile b{display:block;font-size:28px;line-height:1.2;color:var(--ink)}
 .tile.alert b{color:var(--bad)}
+/* 辦公室切換與分組 */
+.seg{display:flex;gap:4px;padding:4px;margin-bottom:14px;background:#e6ebda;border-radius:13px;flex-wrap:wrap}
+.seg button{flex:1 0 auto;min-height:42px;padding:6px 8px;font-size:15px;border:0;border-radius:10px;background:none;color:var(--muted);white-space:nowrap}
+.seg button[aria-pressed=true]{background:#fff;color:var(--main)}
+.group{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:18px -18px 12px;padding:9px 18px;background:#f0f6dc;font-weight:700}
+.group:first-child{margin-top:0}
+.group span:last-child{flex:none;font-size:14px;font-weight:600}
 details{border-top:1px solid var(--line)}
 summary{padding:13px 0;cursor:pointer;list-style:none}
 summary::-webkit-details-marker{display:none}
@@ -132,6 +139,7 @@ nav .wrap{display:flex;padding:0 8px}
   <section id="noTodo"><h2>待辦</h2><div class="sub">目前沒有需要你處理的假單</div></section>
 </div>
 <div id="adminView" hidden>
+  <div id="officeBar" class="seg" role="group" aria-label="辦公室" hidden></div>
   <section><h2 id="todayTitle">今日出勤</h2><div id="tiles" class="tiles"></div><div id="board"></div></section>
   <section><h2>月統計</h2><label>月份<span class="hint">點姓名可看每日明細</span><input type="month" id="month"></label><div id="stats"></div></section>
   <section><h2>當月假單</h2><div id="allLeaves"></div></section>
@@ -262,10 +270,26 @@ function dayState(p) {
   return [time, tags.join('、') || '正常', p.late || p.early ? 'bad' : tags.length ? 'wait' : 'ok'];
 }
 
+let office = null, lastAdmin;  // null 全部、空字串 未分類
 function renderAdmin(d) {
+  lastAdmin = d;
   if ($('adminView').hidden) go('admin');
   $('month').value = d.month;
   ['tiles', 'board', 'stats', 'allLeaves'].forEach(id => $(id).textContent = '');
+  // 有人分好辦公室才顯示切換列與分組
+  const used = [...new Set(d.today.map(p => p.office || ''))];
+  const grouped = used.some(Boolean);
+  const names = (d.offices || []).concat(used.filter(n => n && !(d.offices || []).includes(n)), used.includes('') ? [''] : []);
+  if (!grouped || !names.includes(office)) office = null;
+  $('officeBar').hidden = !grouped;
+  $('officeBar').textContent = '';
+  if (grouped) [null].concat(names).forEach(n => {
+    const b = el($('officeBar'), 'button', '', n === null ? '全部' : n || '未分類');
+    b.setAttribute('aria-pressed', n === office);
+    b.onclick = () => { office = n; renderAdmin(lastAdmin); };
+  });
+  const mine = p => office === null || (p.office || '') === office;
+  d = Object.assign({}, d, { today: d.today.filter(mine), people: d.people.filter(mine), leaves: d.leaves.filter(mine) });
   $('todayTitle').textContent = `今日出勤（共 ${d.today.length} 人）`;
   [['已上班', d.today.filter(p => p.in).length],
    ['遲到', d.today.filter(p => p.late).length],
@@ -275,9 +299,19 @@ function renderAdmin(d) {
     el(t, 'b', '', n);
     el(t, 'span', '', label);
   });
-  d.today.forEach(p => {
+  const show = p => {
     const [time, tag, tone] = dayState(p);
-    item($('board'), p.name, time, tag, tone);
+    const away = p.office && p.place && p.place !== '範圍外' && p.place !== p.office ? '在' + p.place + '打卡' : '';
+    item($('board'), p.name, [time, away].filter(Boolean).join('\n'), tag, tone);
+  };
+  if (!grouped) d.today.forEach(show);
+  else names.forEach(n => {
+    const list = d.today.filter(p => (p.office || '') === n);
+    if (!list.length) return;
+    const g = el($('board'), 'div', 'group');
+    el(g, 'span', '', n || '未分類');
+    el(g, 'span', '', `已上班 ${list.filter(p => p.in).length}／${list.length} 人`);
+    list.forEach(show);
   });
   d.people.forEach(p => {
     const [days, late, lateM, early, earlyM, miss, absent, work, leave, field] = p.sum;
