@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>打卡</title>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;padding:16px;background:#f4f5f7;color:#222}
+section{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px}
+h2{font-size:16px;margin:0 0 10px}
+button{font-size:16px;border:0;border-radius:8px;padding:10px 14px;background:#2563eb;color:#fff}
+button:disabled{opacity:.4}
+.big{width:48%;padding:22px 0;font-size:20px}
+.out{background:#ea580c;float:right}
+.no{background:#888}
+input,select{width:100%;box-sizing:border-box;font-size:16px;padding:8px;margin:4px 0 10px}
+.item{border-top:1px solid #eee;padding:8px 0;font-size:14px}
+#msg{min-height:1.4em;text-align:center}
+</style>
+</head>
+<body>
+<div id="msg">載入中…</div>
+<div id="app" hidden>
+  <section>
+    <h2 id="hello"></h2>
+    <button class="big" data-punch="上班">上班打卡</button>
+    <button class="big out" data-punch="下班">下班打卡</button>
+    <div id="today"></div>
+  </section>
+  <section id="review" hidden><h2>待審假單</h2><div id="pending"></div></section>
+  <section>
+    <h2>請假</h2>
+    假別<select id="type"></select>
+    開始<input type="datetime-local" id="start">
+    結束<input type="datetime-local" id="end">
+    事由<input id="reason" maxlength="200">
+    <button id="send">送出假單</button>
+    <div id="mine"></div>
+  </section>
+</div>
+<script>
+// ===== 安裝時只需改這兩行 =====
+const LIFF_ID = '請貼上LIFF_ID';
+const API_URL = 'https://script.google.com/macros/s/AKfycbyUUtOBbCwDd8_m6N-2uUPjCvWWqTJZ7ia4-nnool0g2d9akPxMzChtIsCriMS0ZzAh/exec';
+// ==============================
+const $ = id => document.getElementById(id);
+const say = t => $('msg').textContent = t;
+let busy = false;
+
+async function api(body) {
+  const res = await fetch(API_URL, { method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ idToken: liff.getIDToken() }, body)) });
+  const data = await res.json();
+  if (!data.ok) {
+    if (data.error === '登入已過期' && !sessionStorage.getItem('relogin')) {
+      sessionStorage.setItem('relogin', '1');
+      liff.logout();
+      liff.login({ redirectUri: location.href });
+    }
+    throw new Error(data.error);
+  }
+  sessionStorage.removeItem('relogin');
+  return data;
+}
+
+function item(parent, text) {
+  const d = document.createElement('div');
+  d.className = 'item';
+  d.textContent = text;
+  parent.appendChild(d);
+  return d;
+}
+const leaveText = l => `${l.type} ${l.start}～${l.end} ${l.reason}`;
+
+function render(d) {
+  $('app').hidden = false;
+  $('hello').textContent = d.name + ',你好';
+  if (!$('type').options.length) d.leaveTypes.forEach(t => $('type').add(new Option(t)));
+  ['today', 'mine', 'pending'].forEach(id => $(id).textContent = '');
+  d.today.forEach(p => item($('today'), `${p.time} ${p.type}｜${p.place}｜${p.status}`));
+  d.mine.forEach(l => item($('mine'), `[${l.status}] ${leaveText(l)}`));
+  $('review').hidden = !d.pending.length;
+  d.pending.forEach(l => {
+    const row = item($('pending'), `${l.name}：${leaveText(l)} `);
+    [['核准', true], ['退回', false]].forEach(([label, approve]) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      if (!approve) b.className = 'no';
+      b.onclick = () => run(() => api({ action: 'review', id: l.id, approve }), label + '完成');
+      row.append(' ', b);
+    });
+  });
+}
+
+async function run(job, done) {
+  if (busy) return;
+  busy = true;
+  document.querySelectorAll('button').forEach(b => b.disabled = true);
+  say('處理中…');
+  try { render(await job()); say(done || ''); }
+  catch (e) { say('⚠️ ' + e.message); }
+  busy = false;
+  document.querySelectorAll('button').forEach(b => b.disabled = false);
+}
+
+const locate = () => new Promise((ok, no) => navigator.geolocation.getCurrentPosition(
+  p => ok(p.coords), () => no(new Error('無法定位,請允許 LINE 使用位置')),
+  { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }));
+
+document.querySelectorAll('[data-punch]').forEach(b => b.onclick = () => run(async () => {
+  const c = await locate();
+  return api({ action: 'punch', type: b.dataset.punch, lat: c.latitude, lng: c.longitude, acc: c.accuracy });
+}, b.dataset.punch + '打卡完成'));
+
+$('send').onclick = () => run(() => api({ action: 'leave', type: $('type').value,
+  start: $('start').value, end: $('end').value, reason: $('reason').value }), '假單已送出');
+
+liff.init({ liffId: LIFF_ID }).then(() => {
+  if (!liff.isLoggedIn()) return liff.login({ redirectUri: location.href });
+  run(() => api({ action: 'home' }));
+}).catch(e => say('⚠️ 啟動失敗:' + e.message));
+</script>
+</body>
+</html>
