@@ -155,6 +155,7 @@ nav .wrap{display:flex;padding:0 8px}
 </div>
 <div id="statsView" hidden>
   <section><h2 id="statsTitle">月統計</h2><label>月份<input type="month" id="month"></label>
+    <label id="officePick" hidden>辦公室<select id="reportOffice"></select></label>
     <button id="download" class="wide">下載報表（Excel）</button>
     <div id="downloadHint" class="sub"></div>
     <div id="stats"></div></section>
@@ -253,18 +254,27 @@ function render(d) {
     boss = d.isBoss;
     const now = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' }).slice(0, 7);
     $('month').value = $('month').max = now;
-    $('downloadHint').textContent = (liff.isInClient() ? '會改用手機瀏覽器開啟，請在那裡再按一次下載。' : '') +
-      '內容包含月報和每日明細' + (boss ? '；點下方姓名可直接查看每日明細。' : '。');
+    downloadHint();
     if (!boss) {  // 會計只有下載功能
       $('statsName').textContent = '報表';
       $('statsTitle').textContent = '每月報表';
       $('monthLeaves').hidden = true;
+      if (d.offices && d.offices.length) {
+        $('officePick').hidden = false;
+        $('reportOffice').add(new Option('全部辦公室', '*'));
+        d.offices.forEach(n => $('reportOffice').add(new Option(n || '未分類', n)));
+      }
     }
     $('nav').hidden = false;
     const ask = new URLSearchParams(location.search), wanted = ask.get('month');
     const jump = ask.get('view') === 'stats' && (boss || d.canReport);
     go(jump ? 'stats' : boss ? 'today' : 'punch');
     if (jump && /^\d{4}-\d{2}$/.test(wanted) && wanted <= now) startMonth = wanted;
+    if (jump && ask.has('office')) {
+      office = ask.get('office');
+      if ((d.offices || []).includes(office)) $('reportOffice').value = office;
+      else office = null;
+    }
   }
   $('hello').textContent = d.name + '，你好';
   if (!$('type').options.length) d.leaveTypes.forEach(t => $('type').add(new Option(t)));
@@ -323,6 +333,11 @@ const groups = {
 /** 需要注意的人排前面 */
 const rank = p => groups['未打卡'](p) ? 0 : p.late ? 1 : p.leave ? 2 : 3;
 
+const officeName = () => office === null ? '全部辦公室' : office || '未分類';
+function downloadHint(grouped) {
+  $('downloadHint').textContent = (grouped ? `下載範圍：${officeName()}（可在上方切換）。` : '') +
+    (liff.isInClient() ? '會改用手機瀏覽器開啟，請在那裡再按一次下載。' : '') + '內容包含月報和每日明細。';
+}
 function loadAdmin(d) { adminAt = Date.now(); renderAdmin(d); }
 function renderAdmin(d) {
   lastAdmin = d;
@@ -335,6 +350,7 @@ function renderAdmin(d) {
   const grouped = used.some(Boolean);
   const names = (d.offices || []).concat(used.filter(n => n && !(d.offices || []).includes(n)), used.includes('') ? [''] : []);
   if (!grouped || !names.includes(office)) office = null;
+  downloadHint(grouped);
   $('officeBar').hidden = !grouped;
   $('officeBar').textContent = '';
   if (grouped) [null].concat(names).forEach(n => {
@@ -508,19 +524,21 @@ function zip(files) {
 function saveReport(d) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(makeXlsx(d));
-  a.download = `造齊打卡月報_${d.month}.xlsx`;
+  const where = d.office === null || d.office === undefined ? '' : '_' + (d.office || '未分類').replace(/[\\\/:*?"<>|]/g, '');
+  a.download = `造齊打卡月報_${d.month}${where}.xlsx`;
   document.body.appendChild(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 
+$('reportOffice').onchange = () => { office = $('reportOffice').value === '*' ? null : $('reportOffice').value; };
 $('download').onclick = () => {
   const month = $('month').value;
   if (!month) return say('⚠️ 請先選擇月份');
   // LINE 內建瀏覽器不能存檔,改用手機的瀏覽器開啟同一頁
-  if (liff.isInClient()) return liff.openWindow({ url: `${location.origin}${location.pathname}?view=stats&month=${month}`, external: true });
-  run(() => api({ action: 'report', month }), '報表已下載', saveReport);
+  if (liff.isInClient()) return liff.openWindow({ url: `${location.origin}${location.pathname}?view=stats&month=${month}${office === null ? '' : '&office=' + encodeURIComponent(office)}`, external: true });
+  run(() => api({ action: 'report', month, office }), '報表已下載', saveReport);
 };
 
 liff.init({ liffId: LIFF_ID }).then(() => {
